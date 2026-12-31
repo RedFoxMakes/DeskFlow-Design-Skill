@@ -20,8 +20,8 @@ def number(value):
 
 def parse(stream):
     reader = csv.DictReader(stream, strict=True)
-    if not reader.fieldnames or not set(FIELDS).issubset(reader.fieldnames):
-        raise ValueError("缺少空闲采样列，请核对 CSV 表头")
+    if not reader.fieldnames or set(FIELDS) != set(reader.fieldnames):
+        raise ValueError("仅接受规定的七列匿名空闲采样，请核对 CSV 表头")
     if len(set(reader.fieldnames)) != len(reader.fieldnames):
         raise ValueError("表头有重复列")
     groups = {}
@@ -31,7 +31,7 @@ def parse(stream):
                 raise ValueError("字段数不匹配")
             build, tag, seconds, cpu, wake, idx, peak = [row[k].strip() for k in FIELDS]
             match = re.fullmatch(r"(.*[^0-9])([0-9]+)", tag)
-            if not build or not match:
+            if not re.fullmatch(r"[A-Za-z0-9._-]{1,24}", build) or not match or len(tag) > 24 or not re.fullmatch(r"[A-Za-z0-9_一-鿿-]+", tag):
                 raise ValueError("需提供构建及带数字轮号的场景名")
             name, run = match.groups()
             seconds, idx = number(seconds), int(idx)
@@ -46,7 +46,7 @@ def parse(stream):
                 raise ValueError("同一轮内的区间序号重复")
             slices[idx] = number(peak)
         except ValueError as exc:
-            raise ValueError(f"第 {reader.line_num} 行，{exc}") from exc
+            raise ValueError(f"第 {reader.line_num} 行字段无效或轮次区间冲突") from None
     if not groups:
         raise ValueError("没有采样数据")
     return groups
@@ -57,7 +57,7 @@ def summarize(stream):
     for (build, name), runs in parse(stream).items():
         for run, (_, slices) in runs.items():
             if len(slices) != max(slices):
-                raise ValueError(f"{build} {name}{run} 区间序号不连续")
+                raise ValueError("轮内区间序号不连续")
         stats = [values for values, _ in runs.values()]
         seconds = math.fsum(s[0] for s in stats)
 
@@ -86,7 +86,9 @@ def main():
         with args.csv.open("r", encoding="utf-8-sig", newline="") as stream:
             report = summarize(stream)
         print(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False))
-    except (OSError, ValueError, OverflowError, csv.Error) as exc:
+    except (OSError, UnicodeError, OverflowError, csv.Error):
+        parser.error("采样文件无法读取或格式不合法")
+    except ValueError as exc:
         parser.error(str(exc))
 
 
