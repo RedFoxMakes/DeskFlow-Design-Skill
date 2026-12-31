@@ -1,0 +1,4 @@
+interface:
+  display_name: "DeskFlow Design"
+  short_description: "审查与精修 DeskFlow 原生桌面界面，兼顾摄影选片、动效和文件安全"
+  default_prompt: "用 $deskflow-design 审查 DeskFlow 当前界面，列出最影响摄影师操作的问题、应保留的细节和验证方法。"
